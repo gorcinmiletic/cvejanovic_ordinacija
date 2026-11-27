@@ -49,83 +49,32 @@
     syncBar();
   }
   
-  /* Radovi: karusel slučajeva — strelice, traka napretka i prekidač pre/posle */
-  var track = $('.we-track');
-  if (track) {
-    var weBar = $('.we-bar i'), arrows = $$('.we-arrow');
-    function progress() {
-      /* traka samo pokazuje koji deo karusela se vidi; ne može da se vuče */
-      var max = track.scrollWidth - track.clientWidth;
-      weBar.style.width = (track.clientWidth / track.scrollWidth * 100) + '%';
-      weBar.style.left = (track.scrollLeft / track.scrollWidth * 100) + '%';
-      arrows[0].disabled = track.scrollLeft < 8;
-      arrows[1].disabled = track.scrollLeft > max - 8;
+  /* Pre/posle klizači: posle puštanja se vraćaju na sredinu */
+  $$('.wb-t').forEach(function (tile) {
+    var range = $('.wb-range', tile), timer = 0;
+    function set(v) { tile.style.setProperty('--p', v + '%'); }
+    function cancel() { clearTimeout(timer); timer = 0; }
+    range.addEventListener('input', function () { cancel(); tile.classList.remove('anim'); set(range.value); });
+    range.addEventListener('pointerdown', cancel);
+    function release() {
+      cancel();
+      timer = setTimeout(function () { tile.classList.add('anim'); range.value = 50; set(50); }, 600);
     }
-    arrows.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        glide(Number(btn.dataset.dir));
-      });
-    });
-    track.addEventListener('scroll', progress, { passive: true });
-    addEventListener('resize', progress);
-    progress();
-/* Glatko klizanje za ceo ekran kartica; snap se isključi dok animacija traje */
-var glideRaf = 0;
-function glide(dir) {
-  var kids = Array.prototype.slice.call(track.children), base = kids[0].offsetLeft;
-  var max = track.scrollWidth - track.clientWidth, x = track.scrollLeft, to;
-  var stops = kids.map(function (c) { return Math.min(max, c.offsetLeft - base); });
-  var goal = x + dir * track.clientWidth * 0.9;
-  if (dir > 0) to = stops.filter(function (s) { return s > x + 2 && s <= goal; }).pop() || stops.filter(function (s) { return s > x + 2; })[0];
-  else to = stops.filter(function (s) { return s < x - 2 && s >= goal; })[0];
-  if (dir < 0 && to === undefined) to = stops.filter(function (s) { return s < x - 2; }).pop();
-  if (to === undefined) to = dir > 0 ? max : 0;
-  if (reduce) { track.scrollLeft = to; return; }
-  cancelAnimationFrame(glideRaf);
-  var from = x, dist = to - from, t0 = performance.now();
-  track.style.scrollSnapType = 'none';
-  (function tick(now) {
-    var p = Math.min(1, (now - t0) / 800);
-    var e = p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-    track.scrollLeft = from + dist * e;
-    if (p < 1) glideRaf = requestAnimationFrame(tick);
-    else { glideRaf = 0; track.style.scrollSnapType = ''; }
-  })(t0);
-}
-/* Pre/Posle: menja se samo na klik, oznaka klizi do izabranog */
-$$('.we-seg', track).forEach(function (seg) {
-  var card = seg.closest('.we-card'), opts = $$('.we-opt', seg);
-  opts.forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var pre = btn.dataset.v === 'pre';
-      card.classList.toggle('pre', pre);
-      opts.forEach(function (o) { o.setAttribute('aria-pressed', o === btn ? 'true' : 'false'); });
-    });
+    ['pointerup', 'pointercancel', 'touchend', 'blur'].forEach(function (ev) { range.addEventListener(ev, release); });
   });
-});
-  }
 
-  /* Usluge: kartica se širi na prelaz mišem, klik ili fokus */
-  var panels = $$('.sg-p'), sgRow = $('.sg-row'), hoverT = 0;
-  function openPanel(p) {
-    if (p.classList.contains('on')) return;
-    /* širina kolona (desktop) i visina redova (telefon) se animiraju u CSS-u */
-    var k = panels.indexOf(p);
-    sgRow.style.setProperty('--sg-cols', panels.map(function (_, i) { return i === k ? '7fr' : '1fr'; }).join(' '));
-    sgRow.style.setProperty('--sg-rows', panels.map(function (_, i) { return i === k ? '440px' : '64px'; }).join(' '));
-    panels.forEach(function (q) {
-      var on = q === p;
-      q.classList.toggle('on', on);
-      $('.sg-hit', q).setAttribute('aria-expanded', on ? 'true' : 'false');
+  /* Filter radova */
+  var grid = $('.wb-grid');
+  $$('.wb-pill').forEach(function (pill, _, pills) {
+    pill.addEventListener('click', function () {
+      var f = pill.dataset.f, shown = 0;
+      pills.forEach(function (p) { p.setAttribute('aria-pressed', p === pill ? 'true' : 'false'); });
+      $$('.wb-t', grid).forEach(function (t) {
+        t.hidden = f !== 'all' && t.dataset.cat !== f;
+        if (!t.hidden) shown++;
+      });
+      grid.classList.toggle('one', shown === 1);
     });
-  }
-  panels.forEach(function (p) {
-    var hit = $('.sg-hit', p);
-    hit.addEventListener('click', function () { openPanel(p); });
-    hit.addEventListener('focus', function () { openPanel(p); });
-    /* kratko kašnjenje pri prelazu mišem, da prelaz preko više kartica ne otvara svaku redom */
-    p.addEventListener('mouseenter', function () { if (!matchMedia('(hover: hover)').matches) return; clearTimeout(hoverT); hoverT = setTimeout(function () { openPanel(p); }, 100); });
-    p.addEventListener('mouseleave', function () { clearTimeout(hoverT); });
   });
 
   /* Kolone recenzija: animacija je CSS (kompozitor), a JS pravi duplikat za petlju i pauzira van ekrana */
